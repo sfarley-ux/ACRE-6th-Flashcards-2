@@ -1,0 +1,1031 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Classroom Flashcards</title>
+
+<!--
+CLASSROOM FLASHCARD APP
+
+HOW TO USE:
+1. Save this file as classroom-flashcards.html.
+2. Open it in Chrome on a Chromebook.
+3. Upload an Excel spreadsheet (.xlsx).
+
+EXCEL FORMAT:
+Required first-row column headings:
+Question | Answer | Wrong1 | Wrong2 | Wrong3
+
+Optional:
+Topic
+
+Each row represents one multiple-choice question.
+Answer must contain the correct answer.
+Wrong1, Wrong2, Wrong3 must contain incorrect answers.
+
+HOSTING:
+Upload to your school LMS or Google Drive.
+Download/open in Chrome.
+Progress is saved in the browser's localStorage.
+
+OFFLINE:
+SheetJS loads from a CDN. An internet connection is
+needed to load the Excel reader initially. For completely
+offline use, embed a local copy of SheetJS in this file.
+-->
+
+<style>
+:root {
+  --navy: #17365d;
+  --blue: #2463a6;
+  --light: #edf3f9;
+  --green: #207544;
+  --red: #a52b2b;
+  --gray: #596579;
+  --border: #cbd5e1;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  background: var(--light);
+  color: #172033;
+  min-height: 100vh;
+}
+
+header {
+  background: var(--navy);
+  color: white;
+  text-align: center;
+  padding: 20px 12px;
+}
+
+header h1 {
+  margin: 0;
+  font-size: clamp(26px, 4vw, 36px);
+}
+
+header p { margin: 8px 0 0; }
+
+main {
+  width: min(760px, 94%);
+  margin: 24px auto;
+}
+
+.panel {
+  background: white;
+  padding: 24px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  margin-bottom: 18px;
+}
+
+h2 { color: var(--navy); }
+
+button {
+  font: inherit;
+  font-weight: bold;
+  cursor: pointer;
+  border: 0;
+  border-radius: 9px;
+  min-height: 52px;
+  padding: 13px 17px;
+}
+
+button:focus-visible {
+  outline: 4px solid #e5a900;
+  outline-offset: 3px;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+.primary {
+  background: var(--blue);
+  color: white;
+}
+
+.secondary {
+  background: #e3eaf2;
+  color: var(--navy);
+}
+
+input[type=file] {
+  width: 100%;
+  padding: 12px;
+  border: 2px dashed var(--border);
+  border-radius: 8px;
+  margin: 12px 0;
+}
+
+.hidden { display: none !important; }
+
+.topic {
+  font-size: 14px;
+  font-weight: bold;
+  color: var(--gray);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.question {
+  font-size: clamp(24px, 4vw, 34px);
+  font-weight: bold;
+  line-height: 1.35;
+  margin: 25px 0;
+  overflow-wrap: anywhere;
+}
+
+.progress-text {
+  font-weight: bold;
+  color: var(--navy);
+}
+
+.progress-track {
+  height: 16px;
+  background: #dce4ed;
+  border-radius: 20px;
+  overflow: hidden;
+  margin: 12px 0;
+}
+
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--green);
+}
+
+.status {
+  font-size: 14px;
+  color: var(--gray);
+}
+
+.answers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.answer {
+  min-height: 100px;
+  background: #e8eff8;
+  color: #17365d;
+  border: 2px solid #c4d3e5;
+  font-size: clamp(16px, 2.5vw, 19px);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.answer:hover:not(:disabled) {
+  background: #d5e4f5;
+}
+
+.answer.correct-answer {
+  background: #d9f0df;
+  color: #145b32;
+  border-color: var(--green);
+}
+
+.answer.wrong-answer {
+  background: #f8dddd;
+  color: #842323;
+  border-color: var(--red);
+}
+
+.answer .letter {
+  font-size: 21px;
+  font-weight: bold;
+  min-width: 28px;
+}
+
+.feedback {
+  text-align: center;
+  font-size: 21px;
+  font-weight: bold;
+  margin-top: 24px;
+  min-height: 32px;
+}
+
+.feedback.success { color: var(--green); }
+.feedback.error { color: var(--red); }
+
+.feedback-detail {
+  text-align: center;
+  font-size: 16px;
+  color: var(--gray);
+  margin-top: 8px;
+  line-height: 1.5;
+}
+
+.button-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+
+.button-row button {
+  flex: 1;
+}
+
+.message {
+  font-weight: bold;
+}
+
+.error { color: var(--red); }
+.success { color: var(--green); }
+
+footer {
+  text-align: center;
+  padding: 20px;
+  color: var(--gray);
+  font-size: 13px;
+}
+
+@media (max-width: 500px) {
+  .panel { padding: 17px; }
+  .answers { grid-template-columns: 1fr; }
+  .answer { min-height: 68px; }
+  .button-row { flex-direction: column; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>Study Time!</h1>
+  <p>Choose the correct answer. Master every question!</p>
+</header>
+
+<main>
+
+<section class="panel" id="uploadPanel">
+  <h2>Load Your Questions</h2>
+  <p>Select your Excel question spreadsheet.</p>
+
+  <input type="file" id="excelFile" accept=".xlsx,.xls">
+
+  <button class="primary" id="loadButton">
+    Load Question Deck
+  </button>
+
+  <p id="uploadMessage" class="message" role="status"></p>
+  <p id="loadedCount" class="success"></p>
+</section>
+
+<section class="panel hidden" id="studyPanel">
+
+  <div class="progress-text" id="progressText">
+    Mastered: 0 / 0
+  </div>
+
+  <div class="progress-track" id="progressBar"
+       role="progressbar" aria-label="Mastery progress"
+       aria-valuemin="0" aria-valuemax="100"
+       aria-valuenow="0">
+    <div class="progress-fill" id="progressFill"></div>
+  </div>
+
+  <p class="status" id="deckStatus"></p>
+
+  <div id="cardArea">
+
+    <div class="topic" id="topic"></div>
+
+    <div class="question" id="question"></div>
+
+    <p><strong>Choose the correct answer:</strong></p>
+
+    <div class="answers" id="answers">
+      <button class="answer"></button>
+      <button class="answer"></button>
+      <button class="answer"></button>
+      <button class="answer"></button>
+    </div>
+
+    <div class="feedback" id="feedback"
+         aria-live="assertive"></div>
+
+    <div class="feedback-detail" id="feedbackDetail"></div>
+
+    <p class="status" id="streakText"></p>
+
+  </div>
+</section>
+
+<section class="panel hidden" id="finishPanel">
+  <h2>🎉 You Did It!</h2>
+  <p>You have mastered every question!</p>
+
+  <div class="answer-box" id="summary"></div>
+
+  <button class="primary" id="restartButton">
+    Practice Again
+  </button>
+</section>
+
+<section class="panel hidden" id="controlsPanel">
+  <h2>Study Settings</h2>
+
+  <div class="button-row">
+    <button class="secondary" id="resetButton">
+      Reset Progress
+    </button>
+
+    <button class="secondary" id="newDeckButton">
+      Load New Deck
+    </button>
+  </div>
+
+  <p class="status">
+    Progress automatically saves on this device.
+  </p>
+</section>
+
+</main>
+
+<footer>
+  Keep practicing. You are getting better with every question!
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+<script>
+
+// ==========================================
+// TEACHER SETTINGS
+// ==========================================
+
+// Number of consecutive correct answers needed
+// to master an individual question.
+const MASTERY_STREAK = 3;
+
+// A missed question returns after 3-5 other cards.
+// Change these two numbers to adjust review spacing.
+const REINSERT_MIN = 3;
+const REINSERT_MAX = 5;
+
+// Time before automatically showing the next question.
+const NEXT_DELAY = 1100;
+
+const ENCOURAGEMENT = [
+  "Great work!",
+  "Excellent!",
+  "Keep it up!",
+  "You're getting stronger!",
+  "Nice job!",
+  "Keep learning!",
+  "Well done!"
+];
+
+const STORAGE_PREFIX = "middleSchoolQuiz_";
+
+// ==========================================
+// APPLICATION STATE
+// ==========================================
+
+let cards = [];
+let queue = [];
+let currentCard = null;
+let deckId = null;
+
+let attempts = 0;
+let misses = 0;
+let selected = false;
+let sessionAttempts = 0;
+
+const $ = id => document.getElementById(id);
+
+// ==========================================
+// STORAGE
+// ==========================================
+
+function saveProgress() {
+  if (!deckId) return;
+
+  const data = {
+    deckId,
+    cards,
+    queue,
+    attempts,
+    misses
+  };
+
+  try {
+    localStorage.setItem(
+      STORAGE_PREFIX + deckId,
+      JSON.stringify(data)
+    );
+  } catch (error) {
+    console.warn("Progress could not be saved.", error);
+  }
+}
+
+function loadSavedDeck(id) {
+  try {
+    const saved = localStorage.getItem(STORAGE_PREFIX + id);
+
+    if (!saved) return false;
+
+    const data = JSON.parse(saved);
+
+    if (!data || !Array.isArray(data.cards)) return false;
+
+    cards = data.cards;
+    queue = Array.isArray(data.queue) ? data.queue : [];
+    attempts = Number(data.attempts) || 0;
+    misses = Number(data.misses) || 0;
+    deckId = id;
+
+    // Remove invalid or already mastered queue entries.
+    queue = queue.filter(index =>
+      Number.isInteger(index) &&
+      cards[index] &&
+      !cards[index].mastered
+    );
+
+    // Make sure no unmastered question is accidentally lost.
+    cards.forEach((card, index) => {
+      if (!card.mastered && !queue.includes(index)) {
+        queue.push(index);
+      }
+    });
+
+    return true;
+  } catch (error) {
+    console.warn("Could not restore progress.", error);
+    return false;
+  }
+}
+
+// A content-based identifier lets the same deck resume
+// even if it is uploaded again under another filename.
+function makeDeckId(newCards) {
+  const content = JSON.stringify(
+    newCards.map(c => [
+      c.question, c.answer, c.wrong1, c.wrong2, c.wrong3, c.topic
+    ])
+  );
+
+  // Two simple independent hashes provide a compact identifier.
+  let a = 2166136261;
+  let b = 5381;
+
+  for (let i = 0; i < content.length; i++) {
+    a = Math.imul(a ^ content.charCodeAt(i), 16777619);
+    b = Math.imul(b, 33) ^ content.charCodeAt(i);
+  }
+
+  return (
+    (a >>> 0).toString(16) +
+    (b >>> 0).toString(16) +
+    content.length.toString(16)
+  );
+}
+
+// ==========================================
+// EXCEL IMPORT
+// ==========================================
+
+$("loadButton").addEventListener("click", loadExcel);
+
+async function loadExcel() {
+  const file = $("excelFile").files[0];
+
+  if (!file) {
+    showUploadMessage("Please select an Excel file.", "error");
+    return;
+  }
+
+  if (typeof XLSX === "undefined") {
+    showUploadMessage(
+      "Excel reader unavailable. Connect to the internet and reload the page.",
+      "error"
+    );
+    return;
+  }
+
+  try {
+    const buffer = await file.arrayBuffer();
+
+    const workbook = XLSX.read(buffer, { type: "array" });
+
+    if (!workbook.SheetNames.length) {
+      throw new Error("No worksheets were found.");
+    }
+
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+
+    const rows = XLSX.utils.sheet_to_json(sheet, {
+      defval: "",
+      raw: false
+    });
+
+    if (!rows.length) {
+      throw new Error("Your worksheet is empty.");
+    }
+
+    const headers = Object.keys(rows[0]).map(h =>
+      h.trim().toLowerCase()
+    );
+
+    const required = [
+      "question", "answer", "wrong1", "wrong2", "wrong3"
+    ];
+
+    const missing = required.filter(h => !headers.includes(h));
+
+    if (missing.length) {
+      throw new Error(
+        "Missing columns: " + missing.join(", ") +
+        ". Check the first row of your spreadsheet."
+      );
+    }
+
+    let skipped = 0;
+
+    const newCards = rows.map((row, index) => {
+      const get = name => {
+        const key = Object.keys(row).find(k =>
+          k.trim().toLowerCase() === name
+        );
+        return key ? String(row[key]).trim() : "";
+      };
+
+      const values = {
+        question: get("question"),
+        answer: get("answer"),
+        wrong1: get("wrong1"),
+        wrong2: get("wrong2"),
+        wrong3: get("wrong3"),
+        topic: get("topic")
+      };
+
+      // Skip completely blank rows.
+      if (Object.values(values).every(v => !v)) {
+        skipped++;
+        return null;
+      }
+
+      // Skip incomplete rows rather than creating broken cards.
+      if (
+        !values.question ||
+        !values.answer ||
+        !values.wrong1 ||
+        !values.wrong2 ||
+        !values.wrong3
+      ) {
+        skipped++;
+        return null;
+      }
+
+      // Duplicate choices would make a question ambiguous.
+      const uniqueChoices = [
+        values.answer,
+        values.wrong1,
+        values.wrong2,
+        values.wrong3
+      ].map(v => v.trim().toLowerCase());
+
+      if (new Set(uniqueChoices).size !== 4) {
+        skipped++;
+        return null;
+      }
+
+      return {
+        id: index,
+        ...values,
+        streak: 0,
+        mastered: false,
+        attempts: 0,
+        misses: 0
+      };
+    }).filter(Boolean);
+
+    if (!newCards.length) {
+      throw new Error(
+        "No valid questions found. Each question needs one correct and three distinct incorrect answers."
+      );
+    }
+
+    const newId = makeDeckId(newCards);
+
+    // Automatically resume an identical saved deck.
+    if (loadSavedDeck(newId)) {
+      showUploadMessage(
+        "Saved progress found! Resuming your previous deck.",
+        "success"
+      );
+
+      startStudy();
+      return;
+    }
+
+    if (cards.length && !confirm(
+      "Load this new deck? Your current deck will be replaced on this screen."
+    )) {
+      return;
+    }
+
+    cards = newCards;
+    deckId = newId;
+    attempts = 0;
+    misses = 0;
+    sessionAttempts = 0;
+
+    queue = shuffle(cards.map((card, index) => index));
+
+    saveProgress();
+
+    $("loadedCount").textContent =
+      `${cards.length} questions loaded successfully.` +
+      (skipped ? ` ${skipped} incomplete or blank rows skipped.` : "");
+
+    showUploadMessage("Ready to study!", "success");
+
+    startStudy();
+
+  } catch (error) {
+    console.error(error);
+    showUploadMessage(
+      error.message || "The Excel file could not be read.",
+      "error"
+    );
+  }
+}
+
+function showUploadMessage(message, type) {
+  $("uploadMessage").textContent = message;
+  $("uploadMessage").className = "message " + type;
+}
+
+// ==========================================
+// SHUFFLING
+// ==========================================
+
+function shuffle(array) {
+  const result = [...array];
+
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+
+  return result;
+}
+
+// ==========================================
+// START STUDY
+// ==========================================
+
+function startStudy() {
+  if (!cards.length) return;
+
+  $("uploadPanel").classList.add("hidden");
+  $("studyPanel").classList.remove("hidden");
+  $("finishPanel").classList.add("hidden");
+  $("controlsPanel").classList.remove("hidden");
+
+  updateProgress();
+  nextCard();
+}
+
+// ==========================================
+// DISPLAY NEXT QUESTION
+// ==========================================
+
+function nextCard() {
+  if (cards.every(card => card.mastered)) {
+    finishStudy();
+    return;
+  }
+
+  queue = queue.filter(index =>
+    cards[index] && !cards[index].mastered
+  );
+
+  if (!queue.length) {
+    queue = shuffle(
+      cards.map((card, index) => index)
+        .filter(index => !cards[index].mastered)
+    );
+  }
+
+  const index = queue.shift();
+
+  currentCard = cards[index];
+  selected = false;
+
+  $("topic").textContent =
+    currentCard.topic || "Review Question";
+
+  $("question").textContent = currentCard.question;
+
+  $("feedback").textContent = "";
+  $("feedback").className = "feedback";
+  $("feedbackDetail").textContent = "";
+
+  updateStreak();
+  updateProgress();
+
+  // Mix up answer order every time a question appears.
+  const choices = shuffle([
+    { text: currentCard.answer, correct: true },
+    { text: currentCard.wrong1, correct: false },
+    { text: currentCard.wrong2, correct: false },
+    { text: currentCard.wrong3, correct: false }
+  ]);
+
+  const buttons = $("answers").querySelectorAll(".answer");
+
+  const letters = ["A", "B", "C", "D"];
+
+  buttons.forEach((button, i) => {
+    button.disabled = false;
+    button.className = "answer";
+    button.innerHTML = "";
+
+    const letter = document.createElement("span");
+    letter.className = "letter";
+    letter.textContent = letters[i] + ".";
+
+    const text = document.createElement("span");
+    text.textContent = choices[i].text;
+
+    button.appendChild(letter);
+    button.appendChild(text);
+
+    button.onclick = () => chooseAnswer(
+      button, choices[i], choices
+    );
+  });
+
+  saveProgress();
+}
+
+// ==========================================
+// ANSWER SELECTION
+// ==========================================
+
+function chooseAnswer(button, choice, choices) {
+  if (selected) return;
+
+  selected = true;
+
+  attempts++;
+  sessionAttempts++;
+  currentCard.attempts++;
+
+  const buttons = $("answers").querySelectorAll(".answer");
+
+  // Disable all choices immediately.
+  buttons.forEach(b => b.disabled = true);
+
+  // Highlight the correct answer and the student's selection.
+  const correctChoice = choices.find(c => c.correct);
+
+  buttons.forEach((b, i) => {
+    const choiceForButton = choices[i];
+
+    if (choiceForButton.correct) {
+      b.classList.add("correct-answer");
+    }
+
+    if (b === button && !choice.correct) {
+      b.classList.add("wrong-answer");
+    }
+  });
+
+  if (choice.correct) {
+    currentCard.streak++;
+
+    $("feedback").textContent = "✓ CORRECT!";
+
+    $("feedback").className = "feedback success";
+
+    if (currentCard.streak >= MASTERY_STREAK) {
+      currentCard.mastered = true;
+
+      $("feedbackDetail").textContent =
+        "Excellent! You have mastered this question!";
+    } else {
+      $("feedbackDetail").textContent =
+        ENCOURAGEMENT[
+          Math.floor(Math.random() * ENCOURAGEMENT.length)
+        ];
+
+      reinsertCard();
+    }
+
+  } else {
+    misses++;
+    currentCard.misses++;
+
+    // An incorrect answer resets the consecutive-correct streak.
+    currentCard.streak = 0;
+
+    $("feedback").textContent = "✗ NOT QUITE!";
+
+    $("feedback").className = "feedback error";
+
+    $("feedbackDetail").textContent =
+      "Correct answer: " + correctChoice.text +
+      " — You'll see this question again!";
+
+    reinsertCard();
+  }
+
+  updateStreak();
+  updateProgress();
+  saveProgress();
+
+  // Automatically advance after feedback.
+  setTimeout(() => {
+    nextCard();
+  }, NEXT_DELAY);
+}
+
+// ==========================================
+// MASTERY AND REVIEW CYCLING
+// ==========================================
+
+function reinsertCard() {
+  const index = cards.indexOf(currentCard);
+
+  // Put a card back into the queue after a random
+  // number of other cards. Edit the constants above
+  // to change the review distance.
+  const distance =
+    Math.floor(
+      Math.random() * (REINSERT_MAX - REINSERT_MIN + 1)
+    ) + REINSERT_MIN;
+
+  const position = Math.min(distance, queue.length);
+
+  queue.splice(position, 0, index);
+}
+
+// ==========================================
+// PROGRESS DISPLAY
+// ==========================================
+
+function updateProgress() {
+  const mastered = cards.filter(c => c.mastered).length;
+  const total = cards.length;
+
+  const percentage = total
+    ? mastered / total * 100
+    : 0;
+
+  $("progressText").textContent =
+    `Mastered: ${mastered} / ${total}`;
+
+  $("progressFill").style.width = percentage + "%";
+
+  $("progressBar").setAttribute(
+    "aria-valuenow",
+    Math.round(percentage)
+  );
+
+  $("deckStatus").textContent =
+    `${total - mastered} questions left to master`;
+}
+
+function updateStreak() {
+  if (!currentCard) return;
+
+  $("streakText").textContent =
+    `Correct in a row: ${currentCard.streak} / ${MASTERY_STREAK}`;
+}
+
+// ==========================================
+// CELEBRATION SCREEN
+// ==========================================
+
+function finishStudy() {
+  saveProgress();
+
+  $("studyPanel").classList.add("hidden");
+  $("finishPanel").classList.remove("hidden");
+
+  const correct = attempts - misses;
+
+  $("summary").textContent =
+    `Total cards mastered: ${cards.length} | ` +
+    `Total attempts: ${attempts} | ` +
+    `Incorrect answers: ${misses} | ` +
+    `Correct answers: ${correct}`;
+}
+
+// ==========================================
+// RESET PROGRESS
+// ==========================================
+
+function resetProgress() {
+  cards.forEach(card => {
+    card.streak = 0;
+    card.mastered = false;
+    card.attempts = 0;
+    card.misses = 0;
+  });
+
+  attempts = 0;
+  misses = 0;
+  sessionAttempts = 0;
+
+  queue = shuffle(cards.map((card, index) => index));
+
+  saveProgress();
+}
+
+$("resetButton").addEventListener("click", () => {
+  if (!confirm(
+    "Reset all progress? Every question will start over."
+  )) return;
+
+  resetProgress();
+  startStudy();
+});
+
+$("restartButton").addEventListener("click", () => {
+  resetProgress();
+  startStudy();
+});
+
+// ==========================================
+// LOAD NEW DECK
+// ==========================================
+
+$("newDeckButton").addEventListener("click", () => {
+  if (!confirm(
+    "Load a new deck? You can still return to the previous deck by uploading it again."
+  )) return;
+
+  cards = [];
+  queue = [];
+  currentCard = null;
+  deckId = null;
+  attempts = 0;
+  misses = 0;
+
+  $("studyPanel").classList.add("hidden");
+  $("finishPanel").classList.add("hidden");
+  $("controlsPanel").classList.add("hidden");
+  $("uploadPanel").classList.remove("hidden");
+
+  $("excelFile").value = "";
+  $("loadedCount").textContent = "";
+  showUploadMessage("", "");
+});
+
+// ==========================================
+// RESTORE PREVIOUS SESSION
+// ==========================================
+
+// The app remembers the last active deck identifier.
+(function restoreLastSession() {
+  try {
+    const lastDeck = localStorage.getItem(
+      "middleSchoolQuiz_lastDeck"
+    );
+
+    if (lastDeck && loadSavedDeck(lastDeck)) {
+      startStudy();
+      $("uploadPanel").classList.add("hidden");
+    }
+  } catch (error) {
+    console.warn("Could not restore previous session.", error);
+  }
+})();
+
+// Remember the active deck whenever progress is saved.
+const originalSaveProgress = saveProgress;
+
+saveProgress = function() {
+  originalSaveProgress();
+
+  if (deckId) {
+    try {
+      localStorage.setItem(
+        "middleSchoolQuiz_lastDeck", deckId
+      );
+    } catch (error) {
+      console.warn("Could not save active deck.", error);
+    }
+  }
+};
+
+</script>
+</body>
+</html>
